@@ -86,24 +86,22 @@ const S={fut:[],spot:[],futH:[],spotH:[],k5:[],k1:[],top:null,oi:null,ws:[]};
 const FAPI='https://fapi.binance.com';
 const j=async u=>{const r=await fetch(u);if(!r.ok)throw 0;return r.json()};
 
-function connect(url,onmsg,key){
-  let ws,dead=false;
-  const open=()=>{ws=new WebSocket(url);
-    ws.onopen=()=>{$('dot').classList.add('on')};
-    ws.onmessage=e=>onmsg(JSON.parse(e.data));
-    ws.onclose=()=>{$('dot').classList.remove('on');if(!dead)setTimeout(open,2000)};
-    ws.onerror=()=>ws.close()};
-  open();
-  return()=>{dead=true;ws&&ws.close()};
-}
 function start(){
-  S.ws.forEach(f=>f());S.ws=[];
-  Object.assign(S,{fut:[],spot:[],futH:[],spotH:[]});
-  const s=sym.toLowerCase();
-  S.ws.push(connect(`wss://fstream.binance.com/ws/${s}@aggTrade`,d=>{
-    const t=d.T,p=+d.p,q=+d.q;S.fut.push({t,p,q,sell:d.m});S.last=p;}));
-  S.ws.push(connect(`wss://stream.binance.com:9443/ws/${s}@aggTrade`,d=>{S.spotP=+d.p;}));
-  poll();
+  S.fut=[];S.futH=[];S.spotH=[];S.last=null;S.spotP=null;S.lastId=0;S.gen=(S.gen||0)+1;
+  tick(S.gen);poll();slow();
+}
+async function tick(g){
+  while(g===S.gen){
+    try{
+      const url=S.lastId?`${FAPI}/fapi/v1/aggTrades?symbol=${sym}&fromId=${S.lastId+1}&limit=1000`:`${FAPI}/fapi/v1/aggTrades?symbol=${sym}&limit=1000`;
+      const a=await j(url);
+      a.forEach(d=>{S.fut.push({t:d.T,p:+d.p,q:+d.q,sell:d.m});S.lastId=d.a;S.last=+d.p});
+      if(!S.last){const t=await j(`${FAPI}/fapi/v1/ticker/price?symbol=${sym}`);S.last=+t.price}
+      $('dot').classList.add('on');
+    }catch(e){$('dot').classList.remove('on')}
+    try{const sp=await j(`https://api.binance.com/api/v3/ticker/price?symbol=${sym}`);S.spotP=+sp.price}catch(e){}
+    await new Promise(r=>setTimeout(r,1500));
+  }
 }
 async function poll(){
   try{
