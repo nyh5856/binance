@@ -37,7 +37,7 @@ body{padding:max(12px,env(safe-area-inset-top)) 12px max(16px,env(safe-area-inse
 .center{text-align:center;font-weight:700}
 .note{color:var(--mu);font-size:12px;line-height:1.5;padding:8px 4px}
 .tf{display:flex;gap:6px;margin-bottom:6px}
-.tf button{flex:1;background:var(--card);color:var(--mu);border:0;border-radius:6px;padding:8px 0;font-size:14px;font-weight:700;font-family:inherit}
+.tf button{flex:1;min-width:0;background:var(--card);color:var(--mu);border:0;border-radius:6px;padding:8px 0;font-size:13px;font-weight:700;font-family:inherit}
 .tf button.on{background:var(--bl);color:#fff}
 #chart{width:100%;height:240px;display:block;background:var(--card);border-radius:6px;margin-bottom:8px}
 </style>
@@ -48,7 +48,7 @@ body{padding:max(12px,env(safe-area-inset-top)) 12px max(16px,env(safe-area-inse
   <div class="clock"><span class="dot" id="dot"></span><span id="clk">--:--:-- KST</span></div>
 </div>
 
-<div class="tf" id="tf"><button data-t="1m">1분</button><button data-t="3m">3분</button><button data-t="5m" class="on">5분</button><button data-t="15m">15분</button></div>
+<div class="tf" id="tf"><button data-t="1m">1분</button><button data-t="3m">3분</button><button data-t="5m" class="on">5분</button><button data-t="15m">15분</button><button data-t="1h">1시간</button><button data-t="4h">4시간</button></div>
 <canvas id="chart"></canvas>
 
 <div class="card"><div class="row" style="align-items:flex-start">
