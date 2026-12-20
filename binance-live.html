@@ -36,6 +36,10 @@ body{padding:max(12px,env(safe-area-inset-top)) 12px max(16px,env(safe-area-inse
 .hot{outline:2px solid var(--dn);background:#3a1f2c}
 .center{text-align:center;font-weight:700}
 .note{color:var(--mu);font-size:12px;line-height:1.5;padding:8px 4px}
+.tf{display:flex;gap:6px;margin-bottom:6px}
+.tf button{flex:1;background:var(--card);color:var(--mu);border:0;border-radius:6px;padding:8px 0;font-size:14px;font-weight:700;font-family:inherit}
+.tf button.on{background:var(--bl);color:#fff}
+#chart{width:100%;height:240px;display:block;background:var(--card);border-radius:6px;margin-bottom:8px}
 </style>
 </head>
 <body>
@@ -43,6 +47,9 @@ body{padding:max(12px,env(safe-area-inset-top)) 12px max(16px,env(safe-area-inse
   <select id="sym"><option>BTCUSDT</option><option>BTCUSDC</option><option>ETHUSDT</option><option>SOLUSDT</option><option>XRPUSDT</option></select>
   <div class="clock"><span class="dot" id="dot"></span><span id="clk">--:--:-- KST</span></div>
 </div>
+
+<div class="tf" id="tf"><button data-t="1m">1분</button><button data-t="3m">3분</button><button data-t="5m" class="on">5분</button><button data-t="15m">15분</button></div>
+<canvas id="chart"></canvas>
 
 <div class="card"><div class="row" style="align-items:flex-start">
   <div><div class="lb">선물 현재가</div><div class="big" id="px">-</div></div>
@@ -80,7 +87,7 @@ const clamp=(v,a=-1,b=1)=>Math.max(a,Math.min(b,v));
 const fmt=(n,d=2)=>Number(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
 let sym=localStorage.getItem('sym')||'BTCUSDT';
 $('sym').value=sym;
-$('sym').onchange=e=>{sym=e.target.value;try{localStorage.setItem('sym',sym)}catch(_){};start()};
+$('sym').onchange=e=>{sym=e.target.value;CK=[];try{localStorage.setItem('sym',sym)}catch(_){};start();setTimeout(()=>{if(typeof loadChart==='function')loadChart()},50)};
 
 const S={fut:[],spot:[],futH:[],spotH:[],k5:[],k1:[],top:null,oi:null,ws:[]};
 const FAPI='https://fapi.binance.com';
@@ -215,6 +222,46 @@ function render(){
   $('dV').className=D[1];$('dV').textContent=D[0];$('pV').className=P[1];$('pV').textContent=P[0];
   $('dCard').classList.toggle('hot',dr>=3);$('pCard').classList.toggle('hot',pr>=3);
 }
+
+// ===== 차트 =====
+let TF=localStorage.getItem('tf')||'5m',CK=[];
+document.querySelectorAll('#tf button').forEach(b=>{
+  b.classList.toggle('on',b.dataset.t===TF);
+  b.onclick=()=>{TF=b.dataset.t;try{localStorage.setItem('tf',TF)}catch(_){};
+    document.querySelectorAll('#tf button').forEach(x=>x.classList.toggle('on',x===b));CK=[];loadChart()}});
+async function loadChart(){
+  try{const k=await j(`${FAPI}/fapi/v1/klines?symbol=${sym}&interval=${TF}&limit=70`);CK=k.map(x=>({t:x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4]}));drawChart()}catch(e){}
+}
+setInterval(loadChart,4000);
+function drawChart(){
+  const cv=$('chart'),dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;
+  if(!W||!CK.length)return;
+  cv.width=W*dpr;cv.height=H*dpr;const g=cv.getContext('2d');g.scale(dpr,dpr);
+  const d=CK.map(x=>({...x}));
+  if(S.last){const L=d[d.length-1];L.c=S.last;L.h=Math.max(L.h,S.last);L.l=Math.min(L.l,S.last)}
+  const padR=62,padT=10,padB=18,w=W-padR;
+  let hi=Math.max(...d.map(x=>x.h)),lo=Math.min(...d.map(x=>x.l));
+  const m=(hi-lo)*0.06||1;hi+=m;lo-=m;
+  const y=p=>padT+(hi-p)/(hi-lo)*(H-padT-padB);
+  g.font='11px -apple-system,sans-serif';g.textBaseline='middle';
+  g.strokeStyle='#ffffff14';g.fillStyle='#8e98b0';
+  for(let i=0;i<=4;i++){const p=lo+(hi-lo)*i/4,yy=y(p);g.beginPath();g.moveTo(0,yy);g.lineTo(w,yy);g.stroke();g.fillText(fmt(p,p>1000?1:p>10?2:4),w+4,yy)}
+  const cw=w/d.length;
+  d.forEach((x,i)=>{
+    const cx=i*cw+cw/2,up=x.c>=x.o,col=up?'#3ddc97':'#f07178';
+    g.strokeStyle=g.fillStyle=col;
+    g.beginPath();g.moveTo(cx,y(x.h));g.lineTo(cx,y(x.l));g.stroke();
+    const t=y(Math.max(x.o,x.c)),b=y(Math.min(x.o,x.c));
+    g.fillRect(cx-cw*0.34,t,cw*0.68,Math.max(1,b-t));
+  });
+  const last=d[d.length-1],yy=y(last.c),col=last.c>=last.o?'#3ddc97':'#f07178';
+  g.setLineDash([4,3]);g.strokeStyle=col;g.beginPath();g.moveTo(0,yy);g.lineTo(w,yy);g.stroke();g.setLineDash([]);
+  g.fillStyle=col;g.fillRect(w,yy-9,padR,18);g.fillStyle='#0b0f1a';g.font='bold 11px -apple-system,sans-serif';
+  g.fillText(fmt(last.c,last.c>1000?1:last.c>10?2:4),w+4,yy);
+}
+setInterval(drawChart,1000);
+window.addEventListener('resize',drawChart);
+loadChart();
 setInterval(render,1000);
 start();
 try{navigator.wakeLock&&navigator.wakeLock.request('screen')}catch(_){}
