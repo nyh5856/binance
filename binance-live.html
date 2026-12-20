@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Binance 수급 대시보드</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0f1a">
+<style>
+:root{--bg:#0b0f1a;--card:#161d2f;--tx:#e8ecf5;--mu:#8e98b0;--up:#3ddc97;--dn:#f07178;--wn:#f5c542;--bl:#2f5aa8}
+*{box-sizing:border-box;margin:0}
+html,body{background:var(--bg);color:var(--tx);font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif}
+body{padding:max(12px,env(safe-area-inset-top)) 12px max(16px,env(safe-area-inset-bottom));max-width:520px;margin:auto}
+.top{display:flex;justify-content:space-between;align-items:center;padding:4px 4px 10px}
+.top select{background:transparent;color:var(--tx);border:0;font-size:22px;font-weight:800;font-family:inherit}
+.clock{color:var(--mu);font-weight:700;font-variant-numeric:tabular-nums}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--dn);margin-right:6px}
+.dot.on{background:var(--up)}
+.card{background:var(--card);border-radius:6px;padding:12px 14px;margin-bottom:8px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.lb{color:var(--mu);font-size:14px}
+.big{font-size:38px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.15}
+.out{font-size:30px;font-weight:800;text-align:right}
+.bar{display:flex;height:8px;margin:8px 0 6px;border-radius:2px;overflow:hidden;background:var(--dn)}
+.bar i{background:var(--up);display:block;transition:width .4s}
+.sm{font-weight:700;font-size:16px}
+.list .row{padding:7px 2px;border-bottom:1px solid #0b0f1a55}
+.list .row:last-child{border:0}
+.list b{font-weight:700;text-align:right;font-size:15px}
+.up{color:var(--up)}.dn{color:var(--dn)}.wn{color:var(--wn)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.two .card{margin:0;display:flex;justify-content:space-between;align-items:center;font-weight:700}
+.two .card b{font-size:20px}
+.hot{outline:2px solid var(--dn);background:#3a1f2c}
+.center{text-align:center;font-weight:700}
+.note{color:var(--mu);font-size:12px;line-height:1.5;padding:8px 4px}
+</style>
+</head>
+<body>
+<div class="top">
+  <select id="sym"><option>BTCUSDT</option><option>BTCUSDC</option><option>ETHUSDT</option><option>SOLUSDT</option><option>XRPUSDT</option></select>
+  <div class="clock"><span class="dot" id="dot"></span><span id="clk">--:--:-- KST</span></div>
+</div>
+
+<div class="card"><div class="row" style="align-items:flex-start">
+  <div><div class="lb">선물 현재가</div><div class="big" id="px">-</div></div>
+  <div style="text-align:right"><div class="lb">30분 전망</div><div class="out" id="out">-</div></div>
+</div></div>
+
+<div class="card"><div class="row"><span class="sm">선물 Taker · 마감 5분</span><span class="sm" id="tkLbl">-</span></div>
+  <div class="bar"><i id="tkBar" style="width:50%"></i></div>
+  <div class="row sm"><span class="up" id="tkB">-</span><span class="dn" id="tkS">-</span></div></div>
+
+<div class="card"><div class="row"><span class="sm">상위 트레이더 포지션 · 5분</span><span class="wn sm" id="tpT">-</span></div>
+  <div class="bar"><i id="tpBar" style="width:50%"></i></div>
+  <div class="row sm"><span class="up" id="tpL">-</span><span class="dn" id="tpS">-</span></div></div>
+
+<div class="card list">
+  <div class="row"><span class="lb">최근 30초</span><b id="r30">-</b></div>
+  <div class="row"><span class="lb">현물·선물</span><b id="rSF">-</b></div>
+  <div class="row"><span class="lb">체결 흡수</span><b id="rAb">-</b></div>
+  <div class="row"><span class="lb">주요 저항</span><b id="rRes">-</b></div>
+  <div class="row"><span class="lb">OI · 5분</span><b id="rOI">-</b></div>
+</div>
+
+<div class="two">
+  <div class="card" id="dCard"><span>급락 위험</span><b id="dV">-</b></div>
+  <div class="card" id="pCard"><span>급상승 위험</span><b id="pV">-</b></div>
+</div>
+<div class="card center" id="nwe">NWE 5분 · -</div>
+<div class="card row"><span class="lb">역추세 · 5분</span><b style="font-size:18px" id="ct">-</b></div>
+
+<div class="note">바이낸스 공개 데이터 기반의 참고용 지표예요. 수익을 보장하지 않으며 투자 판단과 책임은 본인에게 있어요.</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const clamp=(v,a=-1,b=1)=>Math.max(a,Math.min(b,v));
+const fmt=(n,d=2)=>Number(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+let sym=localStorage.getItem('sym')||'BTCUSDT';
+$('sym').value=sym;
+$('sym').onchange=e=>{sym=e.target.value;try{localStorage.setItem('sym',sym)}catch(_){};start()};
+
+const S={fut:[],spot:[],futH:[],spotH:[],k5:[],k1:[],top:null,oi:null,ws:[]};
+const FAPI='https://fapi.binance.com';
+const j=async u=>{const r=await fetch(u);if(!r.ok)throw 0;return r.json()};
+
+function connect(url,onmsg,key){
+  let ws,dead=false;
+  const open=()=>{ws=new WebSocket(url);
+    ws.onopen=()=>{$('dot').classList.add('on')};
+    ws.onmessage=e=>onmsg(JSON.parse(e.data));
+    ws.onclose=()=>{$('dot').classList.remove('on');if(!dead)setTimeout(open,2000)};
+    ws.onerror=()=>ws.close()};
+  open();
+  return()=>{dead=true;ws&&ws.close()};
+}
+function start(){
+  S.ws.forEach(f=>f());S.ws=[];
+  Object.assign(S,{fut:[],spot:[],futH:[],spotH:[]});
+  const s=sym.toLowerCase();
+  S.ws.push(connect(`wss://fstream.binance.com/ws/${s}@aggTrade`,d=>{
+    const t=d.T,p=+d.p,q=+d.q;S.fut.push({t,p,q,sell:d.m});S.last=p;}));
+  S.ws.push(connect(`wss://stream.binance.com:9443/ws/${s}@aggTrade`,d=>{S.spotP=+d.p;}));
+  poll();
+}
+async function poll(){
+  try{
+    const [k5,k1]=await Promise.all([
+      j(`${FAPI}/fapi/v1/klines?symbol=${sym}&interval=5m&limit=150`),
+      j(`${FAPI}/fapi/v1/klines?symbol=${sym}&interval=1m&limit=60`)]);
+    S.k5=k5;S.k1=k1;
+  }catch(e){}
+}
+async function slow(){
+  try{
+    const [t,o]=await Promise.all([
+      j(`${FAPI}/futures/data/topLongShortPositionRatio?symbol=${sym}&period=5m&limit=1`),
+      j(`${FAPI}/futures/data/openInterestHist?symbol=${sym}&period=5m&limit=2`)]);
+    S.top=t[0];S.oi=o;
+  }catch(e){}
+}
+setInterval(poll,5000);setInterval(slow,30000);
+slow();
+
+function nwe(closes,h=8,mult=2.5){
+  const n=Math.min(closes.length,100),c=closes.slice(-n);
+  const est=i=>{let a=0,b=0;for(let k=0;k<n;k++){const w=Math.exp(-((i-k)**2)/(2*h*h));a+=c[k]*w;b+=w}return a/b};
+  let e=[],err=0;for(let i=0;i<n;i++){e.push(est(i));err+=Math.abs(c[i]-e[i])}
+  const mae=err/n*mult,mid=e[n-1];return{mid,up:mid+mae,lo:mid-mae};
+}
+
+function render(){
+  const now=Date.now();
+  $('clk').textContent=new Date(now).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour12:false})+' KST';
+  if(!S.last)return;
+  const px=S.last;$('px').textContent=fmt(px);
+  S.fut=S.fut.filter(x=>now-x.t<65000);
+  S.futH.push({t:now,p:px});if(S.spotP)S.spotH.push({t:now,p:S.spotP});
+  S.futH=S.futH.filter(x=>now-x.t<65000);S.spotH=S.spotH.filter(x=>now-x.t<65000);
+
+  // 5분 Taker (직전 마감봉)
+  let tk=50;
+  if(S.k5.length>2){const k=S.k5[S.k5.length-2];tk=+k[9]/+k[5]*100;}
+  $('tkB').textContent='Taker 매수  '+tk.toFixed(1)+'%';$('tkS').textContent='Taker 매도  '+(100-tk).toFixed(1)+'%';
+  $('tkBar').style.width=tk+'%';
+  $('tkLbl').innerHTML=tk>=52?'<span class=up>매수 우세</span>':tk<=48?'<span class=dn>매도 우세</span>':'<span class=wn>균형</span>';
+
+  // 상위 트레이더
+  let tl=50;
+  if(S.top){tl=+S.top.longAccount*100;
+    $('tpT').textContent=new Date(+S.top.timestamp).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour12:false,hour:'2-digit',minute:'2-digit'})+' KST';}
+  $('tpL').textContent='롱  '+tl.toFixed(2)+'%';$('tpS').textContent='숏  '+(100-tl).toFixed(2)+'%';$('tpBar').style.width=tl+'%';
+
+  // 최근 30초 체결
+  const w=(a,b)=>{let B=0,T=0;S.fut.forEach(x=>{const age=now-x.t;if(age>=a&&age<b){T+=x.q;if(!x.sell)B+=x.q}});return T?B/T*100:null};
+  const b30=w(0,30000),b60=w(30000,60000);
+  if(b30!==null){const ar=b60===null?'':(b30>b60+1?' <span class=up>↑</span>':b30<b60-1?' <span class=dn>↓</span>':'');
+    $('r30').innerHTML=b30>=50?`<span class=up>매수 ${b30.toFixed(1)}%</span>${ar}`:`<span class=dn>매도 ${(100-b30).toFixed(1)}%</span>${ar}`;}
+  const ch=H=>{if(H.length<5||now-H[0].t<25000)return null;return (H[H.length-1].p/H[0].p-1)*100};
+  const cf=ch(S.futH),cs=ch(S.spotH),th=0.003;
+  const dir=v=>v===null?0:v>th?1:v<-th?-1:0;
+  const df=dir(cf),ds=dir(cs);
+  let sf='수집 중…',cl='';
+  if(cf!==null&&cs!==null){
+    if(df>0&&ds>0){sf='동반 상승';cl='up'}else if(df<0&&ds<0){sf='동반 하락';cl='dn'}
+    else if(df===0&&ds===0){sf='횡보';cl='wn'}else{sf='수급 엇갈림';cl='wn'}
+    if(df!==ds&&df!==0&&ds!==0)sf='선물·현물 반대 방향';
+    else if(df!==ds)sf+=' · 수급 엇갈림';
+  }
+  $('rSF').innerHTML=`<span class="${cl}">${sf}</span>`;
+
+  // 체결 흡수
+  let ab='특이사항 없음',ac='';
+  if(b30!==null&&cf!==null){
+    if(b30>=60&&cf<=th){ab='상단 매도 흡수 의심';ac='dn'}
+    else if(b30<=40&&cf>=-th){ab='하단 매수 흡수 의심';ac='up'}}
+  $('rAb').innerHTML=`<span class="${ac}">${ab}</span>`;
+
+  // 저항선
+  let res=null,fails=0;
+  if(S.k1.length>10){res=Math.max(...S.k1.map(k=>+k[2]));
+    S.k1.forEach(k=>{if(+k[2]>=res*0.9995&&+k[2]<=res&&+k[4]<res*0.9995)fails++});
+    fails=Math.max(0,fails-0);
+    $('rRes').innerHTML=`<span class="${px>res*0.999?'wn':'dn'}">${fmt(res,1)} · ${fails}회 시도</span>`;}
+
+  // OI
+  let oiC=0;
+  if(S.oi&&S.oi.length>=2){oiC=(+S.oi[1].sumOpenInterest/+S.oi[0].sumOpenInterest-1)*100;
+    $('rOI').innerHTML=`<span class="${oiC>0?'up':oiC<0?'dn':''}">${oiC>=0?'+':''}${oiC.toFixed(2)}%</span>`;}
+
+  // NWE + 역추세
+  let pos=0;
+  if(S.k5.length>30){const cs5=S.k5.map(k=>+k[4]);cs5[cs5.length-1]=px;
+    const e=nwe(cs5);
+    if(px>e.up){pos=1;$('nwe').innerHTML='NWE 5분 · <span class=dn>상단 이탈 (과열)</span>'}
+    else if(px<e.lo){pos=-1;$('nwe').innerHTML='NWE 5분 · <span class=up>하단 이탈 (과매도)</span>'}
+    else{$('nwe').textContent='NWE 5분 · 밴드 내부 ('+fmt(e.lo,0)+' ~ '+fmt(e.up,0)+')'}
+    $('ct').innerHTML=pos>0?'<span class=dn>하락 반전 주의</span>':pos<0?'<span class=up>반등 가능성</span>':'<span class=wn>추세 방향 혼재</span>';}
+
+  // 30분 모멘텀
+  let mom=0;
+  if(S.k1.length>=30){mom=(px/+S.k1[S.k1.length-30][4]-1)*100}
+  const sc=0.25*clamp((tk-50)/5)+0.25*clamp(b30===null?0:(b30-50)/20)+0.2*clamp((tl-50)/10)+0.3*clamp(mom/0.3)-0.15*pos;
+  $('out').innerHTML=sc>0.2?'<span class=up>상승 우세</span>':sc<-0.2?'<span class=dn>하락 우세</span>':'<span class=wn>방향 혼재</span>';
+
+  // 급락/급상승 위험
+  let dr=0,pr=0;
+  if(sc<-0.15)dr++;if(sc>0.15)pr++;
+  if(df<0&&ds<0)dr++;if(df>0&&ds>0)pr++;
+  if(ab.startsWith('상단'))dr++;if(ab.startsWith('하단'))pr++;
+  if(res&&fails>=2&&px>res*0.9985)dr++;
+  if(pos>0)dr++;if(pos<0)pr++;
+  const lv=n=>n>=3?['경계','dn']:n===2?['주의','wn']:['신호 약함',''];
+  const D=lv(dr),P=lv(pr);
+  $('dV').className=D[1];$('dV').textContent=D[0];$('pV').className=P[1];$('pV').textContent=P[0];
+  $('dCard').classList.toggle('hot',dr>=3);$('pCard').classList.toggle('hot',pr>=3);
+}
+setInterval(render,1000);
+start();
+try{navigator.wakeLock&&navigator.wakeLock.request('screen')}catch(_){}
+</script>
+</body>
+</html>
